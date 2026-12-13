@@ -7,7 +7,9 @@ void main() throws IOException {
             .mapToLong(this::calculateInstructionsBruteForce)
             .peek(IO::println)
             .sum();
-    IO.println("Day4, part1 = " + totalNumberOfInstructions);
+    IO.println("Day4, part1 = " + totalNumberOfInstructions); // 8078
+    String joinedBarcode = String.join("", barcodes);
+    IO.println("Day4, part2 = " + calculateInstructionsBruteForce(joinedBarcode)); // 1857
 }
 
 private int calculateInstructionsBruteForce(String barcode) {
