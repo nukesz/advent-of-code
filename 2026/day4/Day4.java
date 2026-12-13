@@ -1,13 +1,66 @@
 // --- Day 4: Perilous Pier ---
 void main() throws IOException {
-//    var barcodes = Files.readAllLines(Path.of("2026/day4/input.txt"));
-    var barcodes = List.of("rgbrgbrgbr", "?rv");
+    var barcodes = Files.readAllLines(Path.of("2026/day4/input.txt"));
+//    var barcodes = List.of("rgbrgbrgbr", "?rv", "o??v???y");
     long totalNumberOfInstructions = barcodes.stream()
-            .map(String::toCharArray)
-            .mapToLong(this::calculateInstructions)
+//            .map(String::toCharArray)
+            .mapToLong(this::calculateInstructionsBruteForce)
             .peek(IO::println)
             .sum();
     IO.println("Day4, part1 = " + totalNumberOfInstructions);
+}
+
+private int calculateInstructionsBruteForce(String barcode) {
+    // Get all sub-string of barcode of a given length (i) instruction and see if all matches
+    for (int i = 1; i < barcode.length(); i++) {
+        var subs = getAllSubString(barcode, i);
+        IO.println(i + " -> " + subs);
+        var matches = doesAllSubStringMatches(subs);
+        IO.println("All matches? " + matches);
+        if (matches) {
+            return i;
+        }
+    }
+    return barcode.length();
+}
+
+private boolean doesAllSubStringMatches(List<String> subs) {
+    for (int i = 0; i < subs.size(); i++) {
+        String first = subs.get(i);
+        // Not great, otherwise need to resolve "?" to avoid o??v???y -> [o?, ?v, ??, ?y]
+        for (int j = i; j < subs.size(); j++) {
+            String second = subs.get(j);
+            var m = matches(first, second);
+            if (!m) {
+                IO.println("Don't match: " + first + " " + second);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+private List<String> getAllSubString(String word, int length) {
+    var subs = new ArrayList<String>();
+    var subString = new StringBuilder();
+    for (int i = 0; i < word.length(); i++) {
+        if (subString.length() == length) {
+            subs.add(subString.toString());
+            subString = new StringBuilder();
+        }
+        subString.append(word.charAt(i));
+    }
+    subs.add(subString.toString());
+    return subs;
+}
+
+public boolean matches(String first, String second) {
+    for (int i = 0; i < second.length(); i++) {
+        if (first.charAt(i) != '?' && second.charAt(i) != '?' && second.charAt(i) != first.charAt(i)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /**
@@ -53,15 +106,4 @@ private int calculateInstructions(char[] barcode) {
         IO.println("Pattern is: " + pattern + " and test: " + test);
     }
     return pattern.length();
-}
-
-// Instruction "rgb"
-// Pattern "?gba"
-public boolean matches(String instruction, String pattern) {
-    for (int i = 0; i < instruction.length(); i++) {
-        if (pattern.charAt(i) != '?' && pattern.charAt(i) != instruction.charAt(i)) {
-            return false;
-        }
-    }
-    return true;
 }
