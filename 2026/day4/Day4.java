@@ -1,6 +1,67 @@
 // --- Day 4: Perilous Pier ---
 void main() throws IOException {
-    var lines = Files.readAllLines(Path.of("2026/day4/input.txt"));
-    var result = 0;
-    IO.println("Day4, part1 = " + result);
+//    var barcodes = Files.readAllLines(Path.of("2026/day4/input.txt"));
+    var barcodes = List.of("rgbrgbrgbr", "?rv");
+    long totalNumberOfInstructions = barcodes.stream()
+            .map(String::toCharArray)
+            .mapToLong(this::calculateInstructions)
+            .peek(IO::println)
+            .sum();
+    IO.println("Day4, part1 = " + totalNumberOfInstructions);
+}
+
+/**
+ * Optional solution O(n) for calculating the pattern (does not work :( )
+ * */
+private int calculateInstructions(char[] barcode) {
+    // To produce `rgbrgbrgbr' the shortest instruction is `rgb`, length = 3
+    // To produce `?rv` (? can be anything) the shortest is `vr`, length = 2
+    // ??b????? -> Only 1 instruction is needed bbbbbbbb
+    // ???      -> Only 1 instruction is needed, any color works
+    // Need the total number of instructions
+
+    // Algorithm:
+    // Step one-by-one and keep track of the "pattern"
+    // Lets say we start with "r" => Pattern is "r"
+    // Next one is still "r" => Pattern is still "r"
+    // Next one is a new "b" => Pattern changes to "rrb" and pattern size is 3
+    // Continue with this, basically either the next char matches the pattern or we need to add to the pattern
+
+    var pattern = new StringBuilder();
+    var test = new StringBuilder();
+    var charsUntilNow = new StringBuilder();
+
+    for (char c : barcode) {
+        charsUntilNow.append(c);
+        if (pattern.isEmpty()) {
+            pattern.append(c);
+        } else {
+            test.append(c);
+            boolean matches = matches(test.toString(), pattern.toString());
+            IO.println("Testing now: " + test + " with pattern: " + pattern + " matches " + matches );
+            if (matches) {
+                if (test.length() == pattern.length()) {
+                    // We reached end of pattern
+                    test = new StringBuilder();
+                }
+            } else {
+                // Pattern does not match, needs to add new char to it and start again
+                pattern = new StringBuilder(charsUntilNow);
+                test = new StringBuilder();
+            }
+        }
+        IO.println("Pattern is: " + pattern + " and test: " + test);
+    }
+    return pattern.length();
+}
+
+// Instruction "rgb"
+// Pattern "?gba"
+public boolean matches(String instruction, String pattern) {
+    for (int i = 0; i < instruction.length(); i++) {
+        if (pattern.charAt(i) != '?' && pattern.charAt(i) != instruction.charAt(i)) {
+            return false;
+        }
+    }
+    return true;
 }
