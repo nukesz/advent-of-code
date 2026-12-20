@@ -6,43 +6,78 @@ void main() throws IOException {
             .map(Button::new)
             .toList();
     IO.println("Buttons: " + buttons);
+    Set<State> states = new HashSet<>();
     var uniqueScreenValues = new HashSet<Integer>();
-    Node root = new Node(new Button(""), null, new ArrayList<>(), 0);
-    buildTree(buttons, root, uniqueScreenValues);
-    var result = 0;
+    Button button = new Button("");
+    Node root = new Node(button, null, List.of(), 0, new ArrayList<>(), 0);
+    buildTree(buttons, root, uniqueScreenValues, states);
+    var result = 0L;
     for (Integer uniqueScreenValue : uniqueScreenValues) {
         result += uniqueScreenValue;
     }
-    IO.println("Day5, part1 = " + result); // 22118
+//    IO.println("Day5, part1 = " + result); // 22118
+    IO.println("Day5, part2 = " + result); // 35332647 for the small, 43595896 for the big
+
 }
 
-private void buildTree(List<Button> buttons, Node parentNode, Set<Integer> uniqueScreenValues) {
-    for (Button button : buttons) {
-        List<Node> leafs = new ArrayList<>();
-        Node node = new Node(button, parentNode, leafs, parentNode.level + 1);
-        parentNode.leafs.add(node);
-        if (node.level < 3) {
-            buildTree(buttons, node, uniqueScreenValues);
+private void buildTree(List<Button> buttons,
+                       Node root,
+                       Set<Integer> uniqueScreenValues,
+                       Set<State> states) {
+
+    Deque<Node> stack = new ArrayDeque<>();
+    stack.push(root);
+
+    while (!stack.isEmpty()) {
+        Node parentNode = stack.pop();
+
+        for (Button button : buttons) {
+            List<Button> path = new ArrayList<>(parentNode.path);
+            path.add(button);
+
+            int screenDisplay = getScreenDisplay(parentNode, button);
+            Node node = new Node(
+                    button,
+                    parentNode,
+                    path,
+                    screenDisplay,
+                    new ArrayList<>(),
+                    parentNode.level + 1
+            );
+
+            parentNode.leafs.add(node);
+
+            uniqueScreenValues.add(screenDisplay);
+
+            State e = new State(screenDisplay, button);
+            boolean uniquePath = states.add(e);
+
+//            IO.println("State: " + e +
+//                    " should we explore? " + uniquePath +
+//                    " Level: " + node.level);
+
+            if (uniquePath) {
+                stack.push(node);
+            }
         }
-        List<Button> path = node.getPath();
-        int screenDisplay = getScreenDisplay(path);
-        IO.println(path + " -> " + screenDisplay);
-        uniqueScreenValues.add(screenDisplay);
     }
 }
 
-private int getScreenDisplay(List<Button> buttons) {
-    int screen = 0;
-    for (Button button : buttons) {
-        screen = button.press(screen);
-    }
-    return screen;
+private int getScreenDisplay(Node parentNode, Button button) {
+    return button.pressSafely(parentNode.screenValue);
 }
+
+record State(int screen, Button button) {}
 
 record Button(String text) {
     @Override
     public String toString() {
         return text;
+    }
+
+    public int pressSafely(int screen) {
+        int newValue = press(screen);
+        return safety(screen, newValue);
     }
 
     public int press(int screen) {
@@ -55,10 +90,10 @@ record Button(String text) {
         } else if (s.contains("->")) {
             String screenText = String.valueOf(screen);
             String[] ab = s.split("->");
-            String newScreenValue = screenText.replaceAll(ab[0], ab[1]);
+            String newScreenValue = screenText.replace(ab[0], ab[1]);
             return Integer.parseInt(newScreenValue);
         } else if (s.equals("oct")) {
-            String octValue = Integer.toString(screen,8);
+            String octValue = Integer.toString(screen, 8);
             return Integer.parseInt(octValue);
         } else if (s.equals("bksp")) {
             String screenText = String.valueOf(screen);
@@ -71,16 +106,10 @@ record Button(String text) {
             return Integer.parseInt(screen + s);
         }
     }
-}
 
-record Node(Button button, Node parent, List<Node> leafs, int level) {
-
-    public List<Button> getPath() {
-        if (parent == null) {
-            return new ArrayList<>();
-        }
-        List<Button> path = parent.getPath();
-        path.add(button);
-        return path;
+    private int safety(int oldValue, int newValue) {
+        return String.valueOf(newValue).length() > 4 ? oldValue : newValue;
     }
 }
+
+record Node(Button button, Node parent, List<Button> path, int screenValue, List<Node> leafs, int level) { }
