@@ -101,9 +101,43 @@ void main() throws IOException {
             removeConnection(grid, prev, next);
             IO.println(Arrays.deepToString(indices));
         }
-
     }
+
+
+    // The light with ID 1 goes at coordinates 47,30.
+    // The light with ID 2 goes at coordinates 29,59.
+    // The light with ID 3 goes at coordinates 56,35.
+
+    IntStream.of(1, 2, 3, 2026).forEach(i -> {
+        IO.println("Normalized coordinate for ID " + i + ": " + findNormalizedCoordinate(indices, i));
+    });
+    //  Normalized coordinate for ID 1: Coordinate[x=13, y=4]
+    //  Normalized coordinate for ID 2: Coordinate[x=31, y=33]
+    //  Normalized coordinate for ID 3: Coordinate[x=4, y=9]
+    //  Normalized coordinate for ID 2026: Coordinate[x=24, y=31]
+
+    // My coordinate is flipped on X (and Y is the same) because
+    // Expected ID2.X < ID1.X < ID3.X
+    // Mine     ID3.X < ID1.X < ID2.X
+
+    // X: 24 is between ID1 (13) and ID2 (31). => ID1 + 11 => Flip => ID1 - 11 => 47 - 11 = 36
+    // Y: 31 is between ID2 (33) and ID3 (9)   => ID2 - 2  (no flip) => 59 - 2 = 57
+
+    // Solution for part2: 36,57
 }
+
+private Coordinate findNormalizedCoordinate(int[][] indices, int id) {
+    for (int i = 0; i < indices.length; i++) {
+        for (int j = 0; j < indices[i].length; j++) {
+            if (indices[i][j] == id) {
+                return new Coordinate(i, j);
+            }
+        }
+    }
+    return null;
+}
+
+record Coordinate(int x, int y) {}
 
 private int findCommonConnection(Map<Integer, Set<Integer>> grid, int first, int other) {
     Set<Integer> firstConnections = new HashSet<>(grid.get(first));
