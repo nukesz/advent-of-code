@@ -4,49 +4,58 @@ import java.util.HashMap;
 void main() throws IOException {
     var lines = Files.readAllLines(Path.of("input.txt"));
     var volcano = new HashMap<String, LocationInstruction>();
+    var results = new HashMap<String, Coordinate>();
     lines.stream().map(LocationInstruction::from).forEach(li -> {
         volcano.put(li.location, li);
     });
 
-    IO.println("Day7, part1: " + walk(volcano, volcano.get("SHOVEL").instruction)); // 10495,13511
+    IO.println("Day7, part1: " + walk("SHOVEL", results, volcano, volcano.get("SHOVEL").instruction)); // 10495,13511
 
-    // Deque<LocationInstruction> stack = new ArrayDeque<>();
-    // stack.push(volcano.get("SHOVEL"));
-    // while (!stack.isEmpty()) {
-    // var top = stack.pop();
-    // switch (top.instruction) {
-    // case BetweenInstruction bi -> {
-    // IO.println("Between instruction, calculate A and B");
-    // stack.push(volcano.get(bi.locationA));
-    // stack.push(volcano.get(bi.locationB));
-    // }
-    // case DiffInstruction di -> {
-    // IO.println("From instruction, calculate from dist");
-    // stack.push(volcano.get(di.fromLocation));
-    // // stack.push(volcano.get(diff.diff));
-    // }
-    // case AtInstruction ai -> {
-    // IO.println("Reached: " + ai.coordinate + " should bubble up!");
-    // }
-    // }
-    // }
+    IO.println("Day7, part2: " + walk("X", results, volcano, volcano.get("X").instruction));
+
+    volcano.keySet().stream().forEach(location -> {
+        var result = walk(location, results, volcano, volcano.get(location).instruction);
+        IO.println(location + " -> " + result);
+    });
+
 }
 
-private Coordinate walk(Map<String, LocationInstruction> volcano, Instruction instr) {
-    switch (instr) {
+private Optional<Coordinate> walk(String location, Map<String, Coordinate> results,
+        Map<String, LocationInstruction> volcano, Instruction instr) {
+    if (results.containsKey(location)) {
+        return Optional.of(results.get(location));
+    }
+    Optional<Coordinate> coordinate = switch (instr) {
         case BetweenInstruction bi -> {
-            var a = walk(volcano, volcano.get(bi.locationA).instruction);
-            var b = walk(volcano, volcano.get(bi.locationB).instruction);
-            return new Coordinate((a.x + b.x) / 2, (a.y + b.y) / 2);
+            if (!volcano.containsKey(bi.locationA) || !volcano.containsKey(bi.locationB)) {
+                yield Optional.empty();
+            }
+            var optA = walk(location, results, volcano, volcano.get(bi.locationA).instruction);
+            var optB = walk(location, results, volcano, volcano.get(bi.locationB).instruction);
+            if (optA.isEmpty() || optB.isEmpty()) {
+                yield Optional.empty();
+            }
+            var a = optA.get();
+            var b = optB.get();
+            yield Optional.of(new Coordinate((a.x + b.x) / 2, (a.y + b.y) / 2));
         }
         case DiffInstruction di -> {
-            var from = walk(volcano, volcano.get(di.fromLocation).instruction);
-            return new Coordinate(from.x + di.diff.x, from.y + di.diff.y);
+            if (!volcano.containsKey(di.fromLocation)) {
+                yield Optional.empty();
+            }
+            var fromOpt = walk(location, results, volcano, volcano.get(di.fromLocation).instruction);
+            yield fromOpt.map(from -> new Coordinate(from.x + di.diff.x, from.y + di.diff.y));
         }
         case AtInstruction ai -> {
-            return ai.coordinate;
+            yield Optional.of(ai.coordinate);
         }
-    }
+    };
+
+    coordinate.ifPresent(c -> {
+        results.put(location, c);
+    });
+
+    return coordinate;
 
 }
 
