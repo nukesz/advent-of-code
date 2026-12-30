@@ -1,34 +1,43 @@
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map.Entry;
-
-import java.util.Map.Entry;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 // --- Day 7: Lava Flows --- 
 void main() throws IOException {
-    var lines = Files.readAllLines(Path.of("input.txt"));
-    var volcano = new HashMap<String, LocationInstruction>();
-    var results = new HashMap<String, Coordinate>();
-    HashMap<String, List<String>> references = new HashMap<String, List<String>>();
+    var lines = Files.readAllLines(Path.of("2026/day7/input.txt"));
+    var volcano = new ConcurrentHashMap<String, List<LocationInstruction>>();
+    var results = new ConcurrentHashMap<String, Coordinate>();
+    var references = new HashMap<String, List<String>>();
+    var visitedInstructions = new HashSet<LocationInstruction>();
+    IO.println("Number of lines: " + lines.size());
     lines.stream().map(LocationInstruction::from).forEach(li -> {
-        volcano.put(li.location, li);
+        List<LocationInstruction> instructions = volcano.getOrDefault(li.location, new CopyOnWriteArrayList<>());
+        instructions.add(li);
+        if (li.instruction instanceof DiffInstruction di) {
+            List<LocationInstruction> other = volcano.getOrDefault(di.fromLocation, new CopyOnWriteArrayList<>());
+            other.add(new LocationInstruction(di.fromLocation, di.reverse()));
+            volcano.put(di.fromLocation, other);
+        }
+        volcano.put(li.location, instructions);
     });
 
-    // IO.println("Day7, part1: " + walk("SHOVEL", results, volcano)); //
+     IO.println("Day7, part1: " + walk("SHOVEL", results, volcano, visitedInstructions)); //
     // 10495,13511
 
-    // IO.println("Day7, part2: " + walk("X", results, volcano));
 
     volcano.keySet().stream().forEach(location -> {
-        // var result = walk(location, results, volcano);
-        // IO.println(location + " -> " + result);
+        var result = walk(location, results, volcano, visitedInstructions);
+        IO.println(location + " -> " + result);
     });
+    IO.println("Day7, part2: " + walk("X", results, volcano, visitedInstructions));
 
-    volcano.forEach((location, li) -> extracted(references, location, li));
+    volcano.forEach((location, li) -> extracted(references, results, location, volcano, li));
 
-    walkUp(results, references, volcano);
+    walkUp(results, references, volcano, visitedInstructions);
+    visitedInstructions.clear();
+    IO.println("Day7, part2: " + walk("X", results, volcano, visitedInstructions));
 
     // Part 2 algorith:
     // 1. Start from the locations "at", let's paint those
@@ -43,22 +52,29 @@ void main() throws IOException {
 }
 
 private void walkUp(Map<String, Coordinate> results,
-        Map<String, List<String>> references,
-        Map<String, LocationInstruction> volcano) {
+                    Map<String, List<String>> references,
+                    Map<String, List<LocationInstruction>> volcano, HashSet<LocationInstruction> visitedLocation) {
     Set<String> toVisit = new HashSet<>();
     Set<String> alreadyVisited = new HashSet<>();
     volcano.entrySet()
             .stream()
-            .filter(t -> t.getValue().instruction instanceof AtInstruction)
+            .filter(t -> {
+                for (LocationInstruction locationInstruction : t.getValue()) {
+                    if (locationInstruction.instruction instanceof AtInstruction) {
+                        return true;
+                    }
+                }
+                return false;
+            })
             .forEach(i -> toVisit.add(i.getKey()));
 
     // This does not work, because I'm still bubbling up the coordinates,
     // I need a solution where I am passing down..
-    IO.println("Number of locations: " + volcano.keySet().size());
+    IO.println("Number of locations: " + volcano.size());
     int max = 0;
     while (!toVisit.isEmpty() && !results.containsKey("X") && max < 100) {
         max++;
-        // toVisit.removeAll(alreadyVisited);
+        toVisit.removeAll(alreadyVisited);
         IO.println(max + "; Number to visit: " + toVisit.size() + " already visited " + alreadyVisited.size()
                 + " results " + results.size());
         // IO.println(toVisit);
@@ -67,18 +83,19 @@ private void walkUp(Map<String, Coordinate> results,
         for (String location : toVisit) {
             // if (!alreadyVisited.contains(location)) {
 
-            var result = walk(location, results, volcano);
+            var result = walk(location, results, volcano, visitedLocation);
             // IO.println("Result for " + location + " " + result);
-            toRemove.remove(location);
-            var refs = references.getOrDefault(location, new ArrayList<>());
+            toRemove.add(location);
+            var refs = references.getOrDefault(location, new CopyOnWriteArrayList<>());
             if (!refs.isEmpty() && result.isPresent()) { // Not much to do if the value is optional at the branch
                 toAdd.addAll(refs);
             }
 
             if (result.isPresent()) {
                 alreadyVisited.add(location);
+//                toRemove.add(location);
             } else {
-                IO.println("Result is empty!");
+//                IO.println("Result is empty!");
             }
 
             // }
@@ -93,118 +110,173 @@ private void walkUp(Map<String, Coordinate> results,
         bubbleDown(results, references, volcano, location, coordinate);
     }
 
+    visitedLocation.clear();
     IO.println("Day7, part 2 = Done " + results.get("X"));
-    IO.println("Day7, part2: " + walk("X", results, volcano));
+    visitedLocation.clear();
+    IO.println("Day7, part2: " + walk("X", results, volcano, visitedLocation));
 
     // .forEach(i -> references.getOrDefault(i.getKey(), new
-    // ArrayList<>()).forEach(parent -> {
+    // CopyOnWriteArrayList<>()).forEach(parent -> {
     // var result = walk(parent, results, volcano);
     // var p2 = parent;
     // while (references.containsKey(p2)) {
-    // var refs = references.getOrDefault(p2, new ArrayList<>());
+    // var refs = references.getOrDefault(p2, new CopyOnWriteArrayList<>());
     // }
     // }));
 }
 
 private void bubbleDown(Map<String, Coordinate> results, Map<String, List<String>> references,
-        Map<String, LocationInstruction> volcano, String location, Coordinate coordinate) {
-    IO.println("Bubble down: " + location + " results " + results.size());
+                        Map<String, List<LocationInstruction>> volcano, String location, Coordinate coordinate) {
+//    IO.println("Bubble down: " + location + " results " + results.size());
     var i = volcano.get(location);
+    if (i == null) {
+        // No instruction for this
+        return;
+    }
 
-    switch (i.instruction) {
-        case BetweenInstruction bi -> {
-            var a = bi.locationA;
-            var b = bi.locationB;
+    for (LocationInstruction li : i) {
+        switch (li.instruction) {
+            case BetweenInstruction bi -> {
+                var a = bi.locationA;
+                var b = bi.locationB;
 
-            // Parent is between A and B
-            if (!results.containsKey(a) && results.containsKey(b)) {
-                var bCoordinate = results.get(b);
-                var c = new Coordinate(coordinate.x - bCoordinate.x, coordinate.y - bCoordinate.y);
-                results.put(a, c);
-                bubbleDown(results, references, volcano, a, c);
-            } else if (results.containsKey(a) && !results.containsKey(b)) {
-                var aCoordinate = results.get(a);
-                var c = new Coordinate(coordinate.x - aCoordinate.x, coordinate.y - aCoordinate.y);
-                results.put(b, c);
-                bubbleDown(results, references, volcano, b, c);
-            } else if (!results.containsKey(a) && !results.containsKey(b)) {
-                IO.println("I cannot calculate, both unknown");
+                // Parent is between A and B
+                if (!results.containsKey(a) && results.containsKey(b)) {
+                    var bCoordinate = results.get(b);
+                    var c = new Coordinate(coordinate.x - bCoordinate.x, coordinate.y - bCoordinate.y);
+                    results.put(a, c);
+                    bubbleDown(results, references, volcano, a, c);
+                } else if (results.containsKey(a) && !results.containsKey(b)) {
+                    var aCoordinate = results.get(a);
+                    var c = new Coordinate(coordinate.x - aCoordinate.x, coordinate.y - aCoordinate.y);
+                    results.put(b, c);
+                    bubbleDown(results, references, volcano, b, c);
+                } else if (!results.containsKey(a) && !results.containsKey(b)) {
+                    IO.println("I cannot calculate, both unknown");
+                }
+
             }
-
-        }
-        case DiffInstruction di -> {
-            // From does not have result, let's update that
-            if (!results.containsKey(di.fromLocation)) {
-                var c = new Coordinate(coordinate.x - di.diff.x, coordinate.y - di.diff.y);
-                results.put(di.fromLocation, c);
-                bubbleDown(results, references, volcano, di.fromLocation, c);
+            case DiffInstruction di -> {
+                // From does not have result, let's update that
+                if (!results.containsKey(di.fromLocation)) {
+                    var c = new Coordinate(coordinate.x - di.diff.x, coordinate.y - di.diff.y);
+                    results.put(di.fromLocation, c);
+                    bubbleDown(results, references, volcano, di.fromLocation, c);
+                }
             }
-        }
-        case AtInstruction ai -> {
-            // Nothing to do
+            case AtInstruction ai -> {
+                // Nothing to do
+            }
         }
     }
 }
 
-private void extracted(HashMap<String, List<String>> references, String location, LocationInstruction li) {
-    switch (li.instruction) {
-        case BetweenInstruction bi -> {
-            var refsA = references.getOrDefault(bi.locationA, new ArrayList<>());
-            refsA.add(location);
-            references.put(bi.locationA, refsA);
-            var refsB = references.getOrDefault(bi.locationB, new ArrayList<>());
-            refsB.add(location);
-            references.put(bi.locationB, refsB);
+private void extracted(Map<String, List<String>> references,
+                       ConcurrentHashMap<String, Coordinate> results, String location,
+                       Map<String, List<LocationInstruction>> volcano,
+                       List<LocationInstruction> lis) {
+    for (LocationInstruction li : lis) {
+        switch (li.instruction) {
+            case BetweenInstruction bi -> {
+                var refsA = references.getOrDefault(bi.locationA, new CopyOnWriteArrayList<>());
+                refsA.add(location);
+                references.put(bi.locationA, refsA);
+                var refsB = references.getOrDefault(bi.locationB, new CopyOnWriteArrayList<>());
+                refsB.add(location);
+                references.put(bi.locationB, refsB);
+
+                // TODO, this helped
+                if (results.containsKey(bi.locationA)) {
+                    List<LocationInstruction> instructions = volcano.getOrDefault(bi.locationA, new CopyOnWriteArrayList<>());
+                    DiffInstruction diffInstruction = new DiffInstruction(location, new Diff(1, 1)); // TODO reverse of diff
+                    instructions.add(new LocationInstruction(location, diffInstruction));
+                    volcano.put(bi.locationA, instructions);
+                }
+                if (results.containsKey(bi.locationB)) {
+                    List<LocationInstruction> instructions2 = volcano.getOrDefault(bi.locationB, new CopyOnWriteArrayList<>());
+                    DiffInstruction diffInstruction2 = new DiffInstruction(location, new Diff(1, 1)); // TODO reverse of diff
+                    instructions2.add(new LocationInstruction(location, diffInstruction2));
+                    volcano.put(bi.locationB, instructions2);
+                }
+
+            }
+            case DiffInstruction di -> {
+                var refs = references.getOrDefault(di.fromLocation, new CopyOnWriteArrayList<>());
+                refs.add(location);
+                references.put(di.fromLocation, refs);
+                List<LocationInstruction> instructions = volcano.getOrDefault(di.fromLocation, new java.util.concurrent.CopyOnWriteArrayList<>());
+                instructions.add(new LocationInstruction(location, di.reverse()));
+                volcano.put(di.fromLocation, instructions);
+            }
+            case AtInstruction ai -> {
+                // No child
+            }
         }
-        case DiffInstruction di -> {
-            var refs = references.getOrDefault(di.fromLocation, new ArrayList<>());
-            refs.add(location);
-            references.put(di.fromLocation, refs);
-        }
-        case AtInstruction ai -> {
-            // No child
-        }
+
     }
 }
 
-private Optional<Coordinate> walk(String location, Map<String, Coordinate> results,
-        Map<String, LocationInstruction> volcano) {
-    // if (results.containsKey(location)) {
-    // return Optional.of(results.get(location));
-    // }
-    var instr = volcano.get(location).instruction;
-    Optional<Coordinate> coordinate = switch (instr) {
-        case BetweenInstruction bi -> {
-            if (!volcano.containsKey(bi.locationA) || !volcano.containsKey(bi.locationB)) {
-                yield Optional.empty();
-            }
-            var optA = walk(bi.locationA, results, volcano);
-            var optB = walk(bi.locationB, results, volcano);
-            if (optA.isEmpty() || optB.isEmpty()) {
-                yield Optional.empty();
-            }
-            var a = optA.get();
-            var b = optB.get();
-            yield Optional.of(new Coordinate((a.x + b.x) / 2, (a.y + b.y) / 2));
-        }
-        case DiffInstruction di -> {
-            if (!volcano.containsKey(di.fromLocation)) {
-                yield Optional.empty();
-            }
-            var fromOpt = walk(di.fromLocation, results, volcano);
-            yield fromOpt.map(from -> new Coordinate(from.x + di.diff.x, from.y + di.diff.y));
-        }
-        case AtInstruction ai -> {
-            yield Optional.of(ai.coordinate);
-        }
-    };
+private Optional<Coordinate> walk(String location,
+                                  Map<String, Coordinate> results,
+                                  Map<String, List<LocationInstruction>> volcano, HashSet<LocationInstruction> visitedLocation) {
+//     if (results.containsKey(location)) {
+//         return Optional.of(results.get(location));
+//     }
 
-    coordinate.ifPresent(c -> {
-        results.put(location, c);
-    });
+    var instructions = volcano.get(location);
+    if (instructions == null) {
+        return Optional.empty();
+    }
+    for (LocationInstruction instr : instructions) {
+        if (visitedLocation.contains(instr)) {
+            continue;
+        }
+        visitedLocation.add(instr);
+        Optional<Coordinate> coordinate = switch (instr.instruction) {
+            case BetweenInstruction bi -> {
+                if (!volcano.containsKey(bi.locationA) || !volcano.containsKey(bi.locationB)) {
+                    yield Optional.empty();
+                }
+                var optA = walk(bi.locationA, results, volcano, visitedLocation);
+                var optB = walk(bi.locationB, results, volcano, visitedLocation);
+                if (optA.isEmpty() || optB.isEmpty()) {
+                    yield Optional.empty();
+                }
+                var a = optA.get();
+                var b = optB.get();
+                var newCoordinate = new Coordinate((a.x + b.x) / 2, (a.y + b.y) / 2);
+                List<LocationInstruction> locationInstructionsA = volcano.get(bi.locationA);
+                locationInstructionsA.add(new LocationInstruction(bi.locationA, new DiffInstruction(location, new Diff(a.x - newCoordinate.x, a.y - newCoordinate.y))));
 
-    return coordinate;
+                List<LocationInstruction> locationInstructionsB = volcano.get(bi.locationB);
+                locationInstructionsB.add(new LocationInstruction(bi.locationB, new DiffInstruction(location, new Diff(b.x - newCoordinate.x, b.y - newCoordinate.y))));
 
+
+
+                yield Optional.of(newCoordinate);
+            }
+            case DiffInstruction di -> {
+//                if (!volcano.containsKey(di.fromLocation)) {
+//                    yield Optional.empty();
+//                }
+//                if (results.containsKey(di.fromLocation)) {
+//                    yield Optional.of(results.get(di.fromLocation));
+//                }
+                var fromOpt = walk(di.fromLocation, results, volcano, visitedLocation);
+                yield fromOpt.map(from -> new Coordinate(from.x + di.diff.x, from.y + di.diff.y));
+            }
+            case AtInstruction ai -> {
+                yield Optional.of(ai.coordinate);
+            }
+        };
+
+        coordinate.ifPresent(c -> {
+            results.put(location, c);
+        });
+        return coordinate;
+    }
+
+    return Optional.empty();
 }
 
 record Coordinate(int x, int y) {
@@ -223,6 +295,9 @@ record AtInstruction(Coordinate coordinate) implements Instruction {
 }
 
 record DiffInstruction(String fromLocation, Diff diff) implements Instruction {
+    public DiffInstruction reverse() {
+        return new DiffInstruction(fromLocation, new Diff(-diff.x, -diff.y));
+    }
 }
 
 record LocationInstruction(String location, Instruction instruction) {
